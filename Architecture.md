@@ -1,13 +1,65 @@
 # Архитектура
-
 > 🚧 В разработке. Будет дополнено.
+
 
 ## Общая схема
 
-Схема разделена на три контура.
+```mermaid
+flowchart TD
+    User([Telegram User]) -->|message| API[Telegram Bot API]
+    API --> Bot[Aiogram 3 Bot App]
+    Bot -->|проверка| RL[Rate Limiter MW]
+    RL -->|INCR| Redis1[(Redis DB 1<br/>Rate Limit)]
+    Bot -->|save state| Redis0[(Redis DB 0<br/>FSM)]
+    Bot -->|LPUSH task| Redis2[(Redis DB 2<br/>Queue)]
+    Redis2 -->|BRPOP| Worker[Taskiq Worker]
+    Worker -->|проверка| Redis3[(Redis DB 3<br/>Cache)]
+    Worker --> Downloader[Downloader Engine]
+    Downloader -->|audio| YouTube[YouTube]
+    Worker --> Uploader[Storage Uploader]
+    Uploader -->|upload| S3[S3 Storage]
+    Worker -->|INSERT| PG[(PostgreSQL)]
+    Worker -->|notify| Bot
+    Bot -->|sendAudio| API
+    API -->|file| User
+```
+
+---
+
+## Жизненный цикл задачи
+
+```mermaid
+sequenceDiagram
+    participant U as Telegram User
+    participant B as Bot App
+    participant R as Redis
+    participant W as Taskiq Worker
+    participant Y as YouTube
+    participant S as S3
+    participant P as PostgreSQL
+
+    U->>B: Ссылка на YouTube
+    B->>R: Проверка лимита (DB 1)
+    B->>R: Сохранить FSM (DB 0)
+    B->>R: Задача в очередь (DB 2)
+    B-->>U: «Скачиваю...»
+    R->>W: Задача
+    W->>R: Проверка кэша (DB 3)
+    W->>Y: Скачать аудио
+    Y-->>W: Аудиофайл
+    W->>S: Загрузить файл
+    S-->>W: S3-ссылка
+    W->>P: Записать историю
+    W->>R: Кэшировать ссылку (DB 3)
+    W-->>B: Уведомление
+    B->>U: sendAudio
+```
+
+---
+
+## Контуры
 
 ### External World
-Внешние системы, с которыми взаимодействует сервис.
 
 | Компонент | Роль |
 |-----------|------|
@@ -17,7 +69,6 @@
 | S3 / File Hosting | Внешнее хранилище готовых файлов |
 
 ### Control Plane
-Логика сервиса. Состоит из двух независимых процессов.
 
 **Bot Gateway Service** — постоянно работает, обрабатывает апдейты:
 
@@ -35,7 +86,6 @@
 | Storage Uploader | Загрузка результата в S3, запись истории в PostgreSQL |
 
 ### Data Plane
-Хранилища данных.
 
 **Redis** — один инстанс, 4 логические БД:
 
@@ -52,30 +102,6 @@
 |---------|------------|
 | users | Telegram ID, username, дата регистрации, настройки |
 | download_history | Ссылка на YouTube, ссылка на S3, кто запросил, когда, размер |
-
----
-
-## Жизненный цикл одной задачи
-```mermaid
-flowchart TD
-    User[Telegram User] -->|message| API[Telegram Bot API]
-    API --> Bot[Aiogram 3 Bot App]
-    Bot --> RL[Rate Limiter MW]
-    RL -->|INCR| Redis1[(Redis DB 1)]
-    Bot -->|save state| Redis0[(Redis DB 0)]
-    Bot -->|LPUSH task| Redis2[(Redis DB 2)]
-    Redis2 -->|BRPOP| Worker[Taskiq Worker]
-    Worker --> Downloader[Downloader Engine]
-    Downloader -->|audio| YouTube[YouTube]
-    Worker --> Uploader[Storage Uploader]
-    Uploader -->|upload| S3[S3 Storage]
-    Worker -->|INSERT history| PG[(PostgreSQL)]
-    Worker -->|cache| Redis3[(Redis DB 3)]
-    Worker -->|notify| Bot
-    Bot -->|sendAudio| API
-    API -->|file| User
-```
-
 
 ---
 
