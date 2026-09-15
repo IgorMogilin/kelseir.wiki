@@ -56,37 +56,25 @@
 ---
 
 ## Жизненный цикл одной задачи
-Telegram User
-│ message
-▼
-Telegram Bot API ──► Aiogram 3 Bot App
-│
-▼
-Rate Limiter MW ──► Redis DB 1 (INCR)
-│
-▼
-Redis DB 0 (save state)
-│
-▼
-Redis DB 2 (LPUSH task) ──► Taskiq Worker (BRPOP)
-│
-▼
-Downloader Engine ──► YouTube
-│
-▼
-Storage Uploader ──► S3
-│
-▼
-PostgreSQL (INSERT history)
-│
-▼
-Redis DB 3 (cache)
-│
-▼
-Aiogram 3 Bot App ──► Telegram Bot API
-│ sendAudio
-▼
-Telegram User
+```mermaid
+flowchart TD
+    User[Telegram User] -->|message| API[Telegram Bot API]
+    API --> Bot[Aiogram 3 Bot App]
+    Bot --> RL[Rate Limiter MW]
+    RL -->|INCR| Redis1[(Redis DB 1)]
+    Bot -->|save state| Redis0[(Redis DB 0)]
+    Bot -->|LPUSH task| Redis2[(Redis DB 2)]
+    Redis2 -->|BRPOP| Worker[Taskiq Worker]
+    Worker --> Downloader[Downloader Engine]
+    Downloader -->|audio| YouTube[YouTube]
+    Worker --> Uploader[Storage Uploader]
+    Uploader -->|upload| S3[S3 Storage]
+    Worker -->|INSERT history| PG[(PostgreSQL)]
+    Worker -->|cache| Redis3[(Redis DB 3)]
+    Worker -->|notify| Bot
+    Bot -->|sendAudio| API
+    API -->|file| User
+```
 
 
 ---
