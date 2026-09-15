@@ -6,3 +6,4 @@
 - [Детали бота](Bot-Gateway)
 - [Детали воркера](Worker-Service)
 - [Деплой](Deployment)
+- [Тестирование](Testing)
